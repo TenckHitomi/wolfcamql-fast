@@ -6267,6 +6267,11 @@ void CL_Video_f( void )
 
 	  if (CL_PipeOpen(outName, cls.glconfig.vidWidth, cls.glconfig.vidHeight, fps, pixFmt, rate, 2, 16)) {
 		  Com_Memset(&afdMain, 0, sizeof(afdMain));
+		  if (useBlurPipe) {
+			  size_t bufSize = (size_t)cls.glconfig.vidWidth * (size_t)cls.glconfig.vidHeight * 4 + 64;
+			  afdMain.cBuffer = Z_Malloc((int)bufSize);
+			  afdMain.eBuffer = Z_Malloc((int)bufSize);
+		  }
 		  afdMain.fileOpen = qtrue;
 		  afdMain.recording = qtrue;
 		  afdMain.pipe = qtrue;
@@ -6319,6 +6324,8 @@ void CL_StopVideo_f( void )
 	if (CL_PipeActive()) {
 		re.FlushVideoPipe();
 		CL_PipeClose();
+		if (afdMain.cBuffer) Z_Free(afdMain.cBuffer);
+		if (afdMain.eBuffer) Z_Free(afdMain.eBuffer);
 		Com_Memset(&afdMain, 0, sizeof(afdMain));
 		return;
 	}

@@ -1980,6 +1980,8 @@ qboolean CL_CloseAVI (aviFileData_t *afd, qboolean us)
             re.FlushVideoPipe();
         }
         CL_PipeClose();
+        if (afd->cBuffer) Z_Free(afd->cBuffer);
+        if (afd->eBuffer) Z_Free(afd->eBuffer);
         Com_Memset(afd, 0, sizeof(*afd));
         return qtrue;
     }
