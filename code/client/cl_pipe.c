@@ -52,8 +52,22 @@ static void Pipe_WriteWavHeader(FILE *f, int rate, int channels, int bits, uint3
 	fwrite(hdr, 1, sizeof(hdr), f);
 }
 
-static void Pipe_BuildEncoderArgs(char *out, size_t outSize, const char *encoder, int qp)
+static void Pipe_BuildEncoderArgs(char *out, size_t outSize, const char *encoder, int qp, int bitrateKbps)
 {
+	if (bitrateKbps > 0) {
+		int maxKbps = (bitrateKbps * 3) / 2;
+		int bufKbps = bitrateKbps * 2;
+		if (!Q_stricmp(encoder, "h264_nvenc")) {
+			Com_sprintf(out, outSize, "-c:v h264_nvenc -preset p5 -tune hq -rc vbr -b:v %dk -maxrate %dk -bufsize %dk -pix_fmt yuv420p", bitrateKbps, maxKbps, bufKbps);
+		} else if (!Q_stricmp(encoder, "h264_qsv")) {
+			Com_sprintf(out, outSize, "-c:v h264_qsv -preset slower -b:v %dk -maxrate %dk -pix_fmt nv12", bitrateKbps, maxKbps);
+		} else if (!Q_stricmp(encoder, "libx264")) {
+			Com_sprintf(out, outSize, "-c:v libx264 -preset medium -b:v %dk -maxrate %dk -bufsize %dk -pix_fmt yuv420p", bitrateKbps, maxKbps, bufKbps);
+		} else {
+			Com_sprintf(out, outSize, "-c:v h264_amf -usage transcoding -quality quality -rc vbr_peak -b:v %dk -maxrate %dk -bufsize %dk -pix_fmt yuv420p", bitrateKbps, maxKbps, bufKbps);
+		}
+		return;
+	}
 	if (!Q_stricmp(encoder, "h264_nvenc")) {
 		Com_sprintf(out, outSize, "-c:v h264_nvenc -preset p5 -tune hq -rc constqp -qp %d -pix_fmt yuv420p", qp);
 	} else if (!Q_stricmp(encoder, "h264_qsv")) {
@@ -67,15 +81,19 @@ static void Pipe_BuildEncoderArgs(char *out, size_t outSize, const char *encoder
 	}
 }
 
-qboolean CL_PipeOpen(const char *baseName, int width, int height, int fps, int audioRate, int audioChannels, int audioBits)
+qboolean CL_PipeOpen(const char *baseName, int width, int height, int fps, const char *pixFmt, int audioRate, int audioChannels, int audioBits)
 {
 	const char *homePath;
 	const char *gameDir;
 	const char *ffmpeg;
 	const char *encoder;
+	const char *scaleStr;
 	int qp;
+	int bitrateKbps;
+	int scaleW = 0, scaleH = 0;
 	char videoDir[MAX_OSPATH];
 	char encArgs[256];
+	char vfArgs[128];
 	char cmdLine[2048];
 
 	if (pipeState.active) {
@@ -111,6 +129,13 @@ qboolean CL_PipeOpen(const char *baseName, int width, int height, int fps, int a
 	if (qp <= 0) {
 		qp = 18;
 	}
+	bitrateKbps = Cvar_VariableIntegerValue("cl_pipeBitrateKbps");
+	scaleStr = Cvar_VariableString("cl_pipeScale");
+	if (scaleStr && *scaleStr && sscanf(scaleStr, "%dx%d", &scaleW, &scaleH) == 2 && scaleW > 0 && scaleH > 0) {
+		Com_sprintf(vfArgs, sizeof(vfArgs), "vflip,scale=%d:%d:flags=lanczos", scaleW, scaleH);
+	} else {
+		Q_strncpyz(vfArgs, "vflip", sizeof(vfArgs));
+	}
 
 	pipeState.wavFile = fopen(pipeState.wavTmp, "wb");
 	if (!pipeState.wavFile) {
@@ -122,10 +147,10 @@ qboolean CL_PipeOpen(const char *baseName, int width, int height, int fps, int a
 	pipeState.audioBits = audioBits;
 	Pipe_WriteWavHeader(pipeState.wavFile, audioRate, audioChannels, audioBits, 0);
 
-	Pipe_BuildEncoderArgs(encArgs, sizeof(encArgs), encoder, qp);
+	Pipe_BuildEncoderArgs(encArgs, sizeof(encArgs), encoder, qp, bitrateKbps);
 	Com_sprintf(cmdLine, sizeof(cmdLine),
-		"\"%s\" -hide_banner -loglevel error -y -f rawvideo -pix_fmt bgr0 -s %dx%d -r %d -i pipe:0 -vf vflip %s -an \"%s\"",
-		pipeState.ffmpegExe, width, height, fps, encArgs, pipeState.videoTmp);
+		"\"%s\" -hide_banner -loglevel error -y -f rawvideo -pix_fmt %s -s %dx%d -r %d -i pipe:0 -vf %s %s -an \"%s\"",
+		pipeState.ffmpegExe, (pixFmt && *pixFmt ? pixFmt : "bgr0"), width, height, fps, vfArgs, encArgs, pipeState.videoTmp);
 
 #ifdef _WIN32
 	{

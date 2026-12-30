@@ -750,6 +750,10 @@ const void *RB_TakeVideoFrameCmd (const void *data, shotData_t *shotData)
 			goto done;
 		}
 
+		if (ri.CL_IsPipeActive && ri.CL_IsPipeActive()) {
+			ri.CL_WritePipeVideoFrame(outBuffer + 18, frameSize * 3);
+			goto dontwrite;
+		}
 		ri.CL_WriteAVIVideoFrame(ri.afdMain, outBuffer + 18, frameSize * 3);
 
 		if (*ri.SplitVideo) {

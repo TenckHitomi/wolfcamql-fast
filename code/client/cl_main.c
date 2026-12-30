@@ -6262,8 +6262,10 @@ void CL_Video_f( void )
 	  int fps = (cl_aviFrameRate->integer > 0) ? cl_aviFrameRate->integer : 60;
 	  int rate = (S_AL_LoopbackRate() > 0) ? S_AL_LoopbackRate() : dma.speed;
 	  const char *outName = filename[0] ? filename : "clip";
+	  qboolean useBlurPipe = (Cvar_VariableIntegerValue("mme_blurFrames") > 1 || Cvar_VariableIntegerValue("mme_blurOverlap") > 0);
+	  const char *pixFmt = useBlurPipe ? "bgr24" : "bgr0";
 
-	  if (CL_PipeOpen(outName, cls.glconfig.vidWidth, cls.glconfig.vidHeight, fps, rate, 2, 16)) {
+	  if (CL_PipeOpen(outName, cls.glconfig.vidWidth, cls.glconfig.vidHeight, fps, pixFmt, rate, 2, 16)) {
 		  Com_Memset(&afdMain, 0, sizeof(afdMain));
 		  afdMain.fileOpen = qtrue;
 		  afdMain.recording = qtrue;
@@ -7044,6 +7046,8 @@ void CL_Init ( void ) {
 	Cvar_Get("cl_ffmpegPath", "ffmpeg", CVAR_ARCHIVE);
 	Cvar_Get("cl_pipeEncoder", "auto", CVAR_ARCHIVE);
 	Cvar_Get("cl_pipeQp", "18", CVAR_ARCHIVE);
+	Cvar_Get("cl_pipeBitrateKbps", "0", CVAR_TEMP);
+	Cvar_Get("cl_pipeScale", "", CVAR_TEMP);
 	cl_aviFrameRateDivider = Cvar_Get("cl_aviFrameRateDivider", "1", CVAR_ARCHIVE);
 	cl_aviCodec = Cvar_Get ("cl_aviCodec", "uncompressed", CVAR_ARCHIVE);
 	cl_aviAllowLargeFiles = Cvar_Get("cl_aviAllowLargeFiles", "1", CVAR_ARCHIVE);

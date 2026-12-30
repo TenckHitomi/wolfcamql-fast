@@ -1633,7 +1633,9 @@ void CL_TakeVideoFrame (aviFileData_t *afd)
     re.TakeVideoFrame(afd, afd->width, afd->height, afd->cBuffer, afd->eBuffer, afd->codec == CODEC_MJPEG, afd->avi, afd->tga, afd->jpg, afd->png, afd->picCount, afd->givenFileName);
 
     if (afd->pipe && CL_PipeActive() && S_AL_LoopbackRate() > 0) {
-        S_AL_RenderLoopbackVideoFrame((float)afd->frameRate);
+        int bf = Cvar_VariableIntegerValue("mme_blurFrames");
+        float effFps = (float)afd->frameRate * (float)(bf > 1 ? bf : 1);
+        S_AL_RenderLoopbackVideoFrame(effFps);
     }
 
     afd->picCount++;
