@@ -23,6 +23,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "client.h"
 #include "snd_local.h"
 #include "cl_avi.h"
+#include "cl_pipe.h"
+
+void S_AL_RenderLoopbackVideoFrame(float fps);
+int S_AL_LoopbackRate(void);
 
 #include <inttypes.h>
 #include <errno.h>
@@ -1628,6 +1632,10 @@ void CL_TakeVideoFrame (aviFileData_t *afd)
 
     re.TakeVideoFrame(afd, afd->width, afd->height, afd->cBuffer, afd->eBuffer, afd->codec == CODEC_MJPEG, afd->avi, afd->tga, afd->jpg, afd->png, afd->picCount, afd->givenFileName);
 
+    if (afd->pipe && CL_PipeActive() && S_AL_LoopbackRate() > 0) {
+        S_AL_RenderLoopbackVideoFrame((float)afd->frameRate);
+    }
+
     afd->picCount++;
 }
 
@@ -1965,6 +1973,15 @@ Closes the AVI file and writes an index chunk
 */
 qboolean CL_CloseAVI (aviFileData_t *afd, qboolean us)
 {
+    if (afd == &afdMain && CL_PipeActive()) {
+        if (re.FlushVideoPipe) {
+            re.FlushVideoPipe();
+        }
+        CL_PipeClose();
+        Com_Memset(afd, 0, sizeof(*afd));
+        return qtrue;
+    }
+
     //int r;
     int pos;
     //char sbuf[MAX_QPATH];

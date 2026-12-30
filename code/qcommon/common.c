@@ -3557,8 +3557,8 @@ void Com_Frame( void ) {
 	}
 
 #ifndef DEDICATED
-	if (CL_VideoRecording(&afdMain)) {
-		minMsec = 1;
+	if (CL_VideoRecording(&afdMain) || Cvar_VariableIntegerValue("r_headless")) {
+		minMsec = 0;
 	}
 #endif
 

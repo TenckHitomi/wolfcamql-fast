@@ -358,7 +358,7 @@ IN_ActivateMouse
 */
 static void IN_ActivateMouse( qboolean isFullscreen )
 {
-	if (!mouseAvailable || !SDL_WasInit( SDL_INIT_VIDEO ) )
+	if (!mouseAvailable || !SDL_WasInit( SDL_INIT_VIDEO ) || Cvar_VariableIntegerValue( "r_headless" ) )
 		return;
 
 	if( !mouseActive )

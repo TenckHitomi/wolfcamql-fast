@@ -23,6 +23,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 #include "client.h"
 #include "cl_avi.h"
+#include "cl_pipe.h"
+
+int S_AL_LoopbackRate(void);
 #include "keys.h"
 #include "snd_local.h"
 #include "../sys/sys_local.h"
@@ -6058,6 +6061,8 @@ void CL_InitRef ( void ) {
 	ri.CIN_RunCinematic = CIN_RunCinematic;
 
 	ri.CL_WriteAVIVideoFrame = CL_WriteAVIVideoFrame;
+	ri.CL_WritePipeVideoFrame = CL_PipeWriteVideoFrame;
+	ri.CL_IsPipeActive = CL_PipeActive;
 
 	ri.IN_Init = IN_Init;
 	ri.IN_Shutdown = IN_Shutdown;
@@ -6237,18 +6242,39 @@ void CL_Video_f( void )
 #endif
 
   if (avi  ||  wav) {
-	  if (!Q_stricmp(s_backend->string, "OpenAL")) {
+	  if (!Q_stricmp(s_backend->string, "OpenAL") && !(pipe && S_AL_LoopbackRate() > 0)) {
 		  Com_Printf("^1can't record sound using OpenAL\n");
 		  return;
 	  }
-	  if (dma.samplebits != 16) {
-		  Com_Printf("^1can't record sound if audio sample bits not equal to 16 (see s_sdlBits)\n");
-		  return;
+	  if (!(pipe && S_AL_LoopbackRate() > 0)) {
+		  if (dma.samplebits != 16) {
+			  Com_Printf("^1can't record sound if audio sample bits not equal to 16 (see s_sdlBits)\n");
+			  return;
+		  }
+		  if (dma.channels != 2) {
+			  Com_Printf("^1can't record sound if audio channels not equal to 2 (see s_sdlChannels)\n");
+			  return;
+		  }
 	  }
-	  if (dma.channels != 2) {
-		  Com_Printf("^1can't record sound if audio channels not equal to 2 (see s_sdlChannels)\n");
-		  return;
+  }
+
+  if (pipe && !tga && !jpg && !png && !SplitVideo && !Cvar_VariableIntegerValue("mme_saveDepth")) {
+	  int fps = (cl_aviFrameRate->integer > 0) ? cl_aviFrameRate->integer : 60;
+	  int rate = (S_AL_LoopbackRate() > 0) ? S_AL_LoopbackRate() : dma.speed;
+	  const char *outName = filename[0] ? filename : "clip";
+
+	  if (CL_PipeOpen(outName, cls.glconfig.vidWidth, cls.glconfig.vidHeight, fps, rate, 2, 16)) {
+		  Com_Memset(&afdMain, 0, sizeof(afdMain));
+		  afdMain.fileOpen = qtrue;
+		  afdMain.recording = qtrue;
+		  afdMain.pipe = qtrue;
+		  afdMain.avi = qtrue;
+		  afdMain.width = cls.glconfig.vidWidth;
+		  afdMain.height = cls.glconfig.vidHeight;
+		  afdMain.frameRate = fps;
+		  s_soundtime = s_paintedtime;
 	  }
+	  return;
   }
 
   if (Cvar_VariableIntegerValue("mme_saveDepth")) {
@@ -6288,6 +6314,13 @@ CL_StopVideo_f
 */
 void CL_StopVideo_f( void )
 {
+	if (CL_PipeActive()) {
+		re.FlushVideoPipe();
+		CL_PipeClose();
+		Com_Memset(&afdMain, 0, sizeof(afdMain));
+		return;
+	}
+
 	if (Video_DepthBuffer) {
 		CL_CloseAVI(&afdDepth, qfalse);
 		CL_CloseAVI(&afdDepthLeft, qfalse);
@@ -7008,6 +7041,9 @@ void CL_Init ( void ) {
 	cl_timedemoLog = Cvar_Get ("cl_timedemoLog", "", CVAR_ARCHIVE);
 	cl_autoRecordDemo = Cvar_Get ("cl_autoRecordDemo", "0", CVAR_ARCHIVE);
 	cl_aviFrameRate = Cvar_Get ("cl_aviFrameRate", "50", CVAR_ARCHIVE);
+	Cvar_Get("cl_ffmpegPath", "ffmpeg", CVAR_ARCHIVE);
+	Cvar_Get("cl_pipeEncoder", "auto", CVAR_ARCHIVE);
+	Cvar_Get("cl_pipeQp", "18", CVAR_ARCHIVE);
 	cl_aviFrameRateDivider = Cvar_Get("cl_aviFrameRateDivider", "1", CVAR_ARCHIVE);
 	cl_aviCodec = Cvar_Get ("cl_aviCodec", "uncompressed", CVAR_ARCHIVE);
 	cl_aviAllowLargeFiles = Cvar_Get("cl_aviAllowLargeFiles", "1", CVAR_ARCHIVE);

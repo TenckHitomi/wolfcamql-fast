@@ -115,6 +115,7 @@ typedef struct {
 	qboolean (*inPVS)( const vec3_t p1, const vec3_t p2 );
 
 	void (*TakeVideoFrame)(aviFileData_t *afd, int h, int w, byte* captureBuffer, byte *encodeBuffer, qboolean motionJpeg, qboolean avi, qboolean tga, qboolean jpg, qboolean png, int picCount, char *givenFileName);
+	void (*FlushVideoPipe)(void);
 
 	void (*BeginHud)(void);
 	void (*UpdateDof)(float viewFocus, float viewRadius);
@@ -201,6 +202,8 @@ typedef struct {
 	e_status (*CIN_RunCinematic) (int handle);
 
 	void	(*CL_WriteAVIVideoFrame)(aviFileData_t *afd, const byte *buffer, int size);
+	void	(*CL_WritePipeVideoFrame)(const byte *bgra, int byteCount);
+	qboolean (*CL_IsPipeActive)(void);
 
 	// input event handling
 	void	(*IN_Init)( void *windowData );

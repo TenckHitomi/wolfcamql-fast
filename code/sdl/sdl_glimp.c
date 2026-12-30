@@ -568,6 +568,11 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 		}
 	}
 
+	if( ri.Cvar_VariableIntegerValue( "r_headless" ) )
+	{
+		fullscreen = qfalse;
+	}
+
 	if( fullscreen )
 	{
 		flags |= SDL_WINDOW_FULLSCREEN;
@@ -866,7 +871,12 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 			continue;
 		}
 
-		if( fullscreen )
+		if( ri.Cvar_VariableIntegerValue( "r_headless" ) )
+	{
+		fullscreen = qfalse;
+	}
+
+	if( fullscreen )
 		{
 			SDL_DisplayMode desiredMode;
 
@@ -893,9 +903,11 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 
 		qglClearColor( 0, 0, 0, 1 );
 		qglClear( GL_COLOR_BUFFER_BIT );
-		SDL_GL_SwapWindow( SDL_window );
+		if ( !ri.Cvar_VariableIntegerValue( "r_headless" ) ) {
+			SDL_GL_SwapWindow( SDL_window );
+		}
 
-		if( SDL_GL_SetSwapInterval( r_swapInterval->integer ) == -1 )
+		if( SDL_GL_SetSwapInterval( ri.Cvar_VariableIntegerValue( "r_headless" ) ? 0 : r_swapInterval->integer ) == -1 )
 		{
 			ri.Printf( PRINT_DEVELOPER, "SDL_GL_SetSwapInterval failed: %s\n", SDL_GetError( ) );
 		}
@@ -926,7 +938,9 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 		return RSERR_INVALID_MODE;
 	}
 
-	SDL_ShowWindow( SDL_window );
+	if ( !ri.Cvar_VariableIntegerValue( "r_headless" ) ) {
+		SDL_ShowWindow( SDL_window );
+	}
 
 	GLimp_DetectAvailableModes();
 
@@ -1442,6 +1456,11 @@ Responsible for doing a swapbuffers
 */
 void GLimp_EndFrame( void )
 {
+	if ( ri.Cvar_VariableIntegerValue( "r_headless" ) )
+	{
+		return;
+	}
+
 	// don't flip if drawing to front buffer
 	if ( Q_stricmp( r_drawBuffer->string, "GL_FRONT" ) != 0 )
 	{

@@ -635,12 +635,17 @@ void SCR_UpdateScreen( void ) {
 		return;				// not initialized yet
 	}
 
-	if ( clc.state < CA_ACTIVE && Cvar_VariableIntegerValue( "cl_demoFastLoad" ) ) {
-		int now = Sys_Milliseconds();
-		if ( now - lastLoadDraw < 50 ) {
+	if ( clc.state < CA_ACTIVE ) {
+		if ( Cvar_VariableIntegerValue( "r_headless" ) ) {
 			return;
 		}
-		lastLoadDraw = now;
+		if ( Cvar_VariableIntegerValue( "cl_demoFastLoad" ) ) {
+			int now = Sys_Milliseconds();
+			if ( now - lastLoadDraw < 50 ) {
+				return;
+			}
+			lastLoadDraw = now;
+		}
 	}
 
 	if ( ++recursive > 2 ) {

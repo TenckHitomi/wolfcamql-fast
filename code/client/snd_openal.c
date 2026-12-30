@@ -24,6 +24,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "snd_local.h"
 #include "snd_codec.h"
 #include "client.h"
+#include "cl_pipe.h"
 
 #ifdef USE_OPENAL
 
@@ -2273,6 +2274,56 @@ void S_AL_Respatialize( int entityNum, const vec3_t origin, const vec3_t axis[3]
 	qalListenerfv(AL_ORIENTATION, orientation);
 }
 
+#ifdef USE_OPENAL
+#ifndef ALC_FORMAT_CHANNELS_SOFT
+#define ALC_FORMAT_CHANNELS_SOFT 0x1990
+#define ALC_FORMAT_TYPE_SOFT     0x1991
+#define ALC_SHORT_SOFT           0x1402
+#define ALC_STEREO_SOFT          0x1501
+#endif
+
+typedef ALCdevice * (ALC_APIENTRY *LPALCLOOPBACKOPENDEVICESOFT)(const ALCchar *);
+typedef ALCboolean (ALC_APIENTRY *LPALCISRENDERFORMATSUPPORTEDSOFT)(ALCdevice *, ALCsizei, ALCenum, ALCenum);
+typedef void (ALC_APIENTRY *LPALCRENDERSAMPLESSOFT)(ALCdevice *, ALCvoid *, ALCsizei);
+
+static LPALCLOOPBACKOPENDEVICESOFT qalcLoopbackOpenDeviceSOFT;
+static LPALCISRENDERFORMATSUPPORTEDSOFT qalcIsRenderFormatSupportedSOFT;
+static LPALCRENDERSAMPLESSOFT qalcRenderSamplesSOFT;
+static cvar_t *s_alLoopback;
+static cvar_t *s_alLoopbackRate;
+static qboolean s_alLoopbackActive;
+static int s_alLoopbackHz;
+static double s_alLoopbackRemainder;
+static int16_t s_alLoopbackBuf[8192 * 2];
+
+static void S_AL_Update( void );
+
+int S_AL_LoopbackRate(void)
+{
+	return s_alLoopbackActive ? s_alLoopbackHz : 0;
+}
+
+void S_AL_RenderLoopbackVideoFrame(float fps)
+{
+	double exact;
+	int frames;
+
+	if (!s_alLoopbackActive || !qalcRenderSamplesSOFT || fps <= 0.0f) {
+		return;
+	}
+	S_AL_Update();
+	exact = (double)s_alLoopbackHz / (double)fps + s_alLoopbackRemainder;
+	frames = (int)exact;
+	s_alLoopbackRemainder = exact - (double)frames;
+	while (frames > 0) {
+		int chunk = (frames > 8192) ? 8192 : frames;
+		qalcRenderSamplesSOFT(alDevice, s_alLoopbackBuf, chunk);
+		CL_PipeWriteAudioSamples((const byte *)s_alLoopbackBuf, chunk * 4);
+		frames -= chunk;
+	}
+}
+#endif
+
 /*
 =================
 S_AL_Update
@@ -2334,6 +2385,15 @@ void S_AL_Update( void )
 	s_musicVolume->modified = qfalse;
 	s_alMinDistance->modified = qfalse;
 	s_alRolloff->modified = qfalse;
+
+	if (s_alLoopbackActive && qalcRenderSamplesSOFT && !CL_PipeActive() && cls.frametime > 0) {
+		int adv = (s_alLoopbackHz * ((cls.frametime > 100) ? 100 : cls.frametime)) / 1000;
+		while (adv > 0) {
+			int chunk = (adv > 8192) ? 8192 : adv;
+			qalcRenderSamplesSOFT(alDevice, s_alLoopbackBuf, chunk);
+			adv -= chunk;
+		}
+	}
 }
 
 /*
@@ -2554,6 +2614,10 @@ qboolean S_AL_Init( soundInterface_t *si )
 
 	s_alInputDevice = Cvar_Get( "s_alInputDevice", "", CVAR_ARCHIVE | CVAR_LATCH );
 	s_alDevice = Cvar_Get("s_alDevice", "", CVAR_ARCHIVE | CVAR_LATCH);
+	s_alLoopback = Cvar_Get("s_alLoopback", "0", CVAR_ARCHIVE | CVAR_LATCH);
+	s_alLoopbackRate = Cvar_Get("s_alLoopbackRate", "48000", CVAR_ARCHIVE | CVAR_LATCH);
+	s_alLoopbackActive = qfalse;
+	s_alLoopbackRemainder = 0.0;
 
 	// Load QAL
 	if( !QAL_Init( s_alDriver->string ) )
@@ -2629,7 +2693,17 @@ qboolean S_AL_Init( soundInterface_t *si )
 		s_alAvailableDevices = Cvar_Get("s_alAvailableDevices", devicenames, CVAR_ROM | CVAR_NORESTART);
 	}
 
-	alDevice = qalcOpenDevice(device);
+	if (s_alLoopback->integer) {
+		qalcLoopbackOpenDeviceSOFT = (LPALCLOOPBACKOPENDEVICESOFT)qalcGetProcAddress(NULL, "alcLoopbackOpenDeviceSOFT");
+		qalcIsRenderFormatSupportedSOFT = (LPALCISRENDERFORMATSUPPORTEDSOFT)qalcGetProcAddress(NULL, "alcIsRenderFormatSupportedSOFT");
+		qalcRenderSamplesSOFT = (LPALCRENDERSAMPLESSOFT)qalcGetProcAddress(NULL, "alcRenderSamplesSOFT");
+		if (qalcLoopbackOpenDeviceSOFT && qalcRenderSamplesSOFT) {
+			alDevice = qalcLoopbackOpenDeviceSOFT(NULL);
+		}
+	}
+	if (!alDevice) {
+		alDevice = qalcOpenDevice(device);
+	}
 	if( !alDevice && device )
 	{
 		Com_Printf( "Failed to open OpenAL device '%s', trying default.\n", device );
@@ -2643,8 +2717,23 @@ qboolean S_AL_Init( soundInterface_t *si )
 		return qfalse;
 	}
 
-	// Create OpenAL context
-	alContext = qalcCreateContext( alDevice, NULL );
+	if (s_alLoopback->integer && qalcLoopbackOpenDeviceSOFT && qalcRenderSamplesSOFT) {
+		int rate = (s_alLoopbackRate->integer > 0) ? s_alLoopbackRate->integer : 48000;
+		ALCint attrs[] = {
+			ALC_FREQUENCY, rate,
+			ALC_FORMAT_CHANNELS_SOFT, ALC_STEREO_SOFT,
+			ALC_FORMAT_TYPE_SOFT, ALC_SHORT_SOFT,
+			0
+		};
+		alContext = qalcCreateContext(alDevice, attrs);
+		if (alContext) {
+			s_alLoopbackActive = qtrue;
+			s_alLoopbackHz = rate;
+			Com_Printf("OpenAL Soft loopback initialized (%d Hz stereo 16-bit)\n", rate);
+		}
+	} else {
+		alContext = qalcCreateContext( alDevice, NULL );
+	}
 	if( !alContext )
 	{
 		QAL_Shutdown( );

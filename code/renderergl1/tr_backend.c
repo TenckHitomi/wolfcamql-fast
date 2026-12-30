@@ -2048,6 +2048,11 @@ const void	*RB_SwapBuffers (const void *data, qboolean endFrame)
 	
 	qglEnable(GL_SCISSOR_TEST);
 
+	if (tr.usingFinalFrameBufferObject && ri.Cvar_VariableIntegerValue("r_headless")) {
+		backEnd.projection2D = qfalse;
+		return (const void *)(cmd + 1);
+	}
+
 	if (tr.usingFinalFrameBufferObject) {
 		int height, width;
 

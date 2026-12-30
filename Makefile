@@ -2050,6 +2050,7 @@ $(B)/$(AUTOUPDATER_BIN): $(Q3AUTOUPDATEROBJ)
 
 Q3OBJ = \
   $(B)/client/cl_avi.o \
+  $(B)/client/cl_pipe.o \
   $(B)/client/cl_camera.o \
   $(B)/client/cl_cgame.o \
   $(B)/client/cl_cin.o \
@@ -2184,6 +2185,7 @@ Q3R2OBJ = \
   $(B)/renderergl2/tr_fbo.o \
   $(B)/renderergl2/tr_flares.o \
   $(B)/renderergl2/tr_font.o \
+  $(B)/renderergl2/tr_pbo.o \
   $(B)/renderergl2/tr_glsl.o \
   $(B)/renderergl2/tr_image.o \
   $(B)/renderergl2/tr_image_bmp.o \
@@ -2265,6 +2267,7 @@ Q3ROBJ = \
   $(B)/renderergl1/tr_curve.o \
   $(B)/renderergl1/tr_flares.o \
   $(B)/renderergl1/tr_font.o \
+  $(B)/renderergl1/tr_pbo.o \
   $(B)/renderergl1/tr_image.o \
   $(B)/renderergl1/tr_image_bmp.o \
   $(B)/renderergl1/tr_image_jpg.o \

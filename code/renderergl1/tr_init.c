@@ -1972,6 +1972,9 @@ void R_Register( void )
 	r_BloomDebug = ri.Cvar_Get("r_BloomDebug", "0", CVAR_ARCHIVE);
 	r_portalBobbing = ri.Cvar_Get("r_portalBobbing", "1", CVAR_ARCHIVE);
 	r_useFbo = ri.Cvar_Get("r_useFbo", "0", CVAR_ARCHIVE | CVAR_LATCH);
+	if (ri.Cvar_Get("r_headless", "0", CVAR_LATCH)->integer) {
+		ri.Cvar_Set("r_useFbo", "1");
+	}
 	r_fboAntiAlias = ri.Cvar_Get("r_fboAntiAlias", "0", CVAR_ARCHIVE | CVAR_LATCH);
 	r_teleporterFlash = ri.Cvar_Get("r_teleporterFlash", "1", CVAR_ARCHIVE);
 	r_debugMarkSurface = ri.Cvar_Get("r_debugMarkSurface", "0", CVAR_ARCHIVE);
@@ -2247,6 +2250,7 @@ refexport_t *GetRefAPI ( int apiVersion, refimport_t *rimp ) {
 	re.inPVS = R_inPVS;
 
 	re.TakeVideoFrame = RE_TakeVideoFrame;
+	re.FlushVideoPipe = RE_FlushVideoPipe;
 	re.Get_Advertisements = RE_Get_Advertisements;
 	re.ReplaceShaderImage = RE_ReplaceShaderImage;
 	re.RegisterShaderFromData = RE_RegisterShaderFromData;

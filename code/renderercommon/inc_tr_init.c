@@ -1,5 +1,6 @@
 // inc_*  files referenced as #include since they need to access renderer
 // (rendergl1 or rendergl2) specific data
+#include "../renderercommon/tr_pbo.h"
 
 //FIXME hack, older jpeg-6b could accept rgba input buffer, now it has to be rgb
 static void convert_rgba_to_rgb (byte *buffer, int width, int height)
@@ -191,6 +192,12 @@ const void *RB_TakeVideoFrameCmd (const void *data, shotData_t *shotData)
 		if ((cmd->picCount + 1) % frameRateDivider != 0) {
 			//ri.Printf(PRINT_ALL, "    skipping %d\n", cmd->picCount + 1);
 			goto dontwrite;
+		}
+		if (ri.CL_IsPipeActive && ri.CL_IsPipeActive() && mme_dofFrames->integer <= 0) {
+			qboolean applyGamma = !(r_enablePostProcess->integer && r_enableColorCorrect->integer && glConfig.qlGlsl);
+			if (R_PBO_ReadFrame(cmd->width, cmd->height, applyGamma, ri.CL_WritePipeVideoFrame)) {
+				goto dontwrite;
+			}
 		}
 		//ri.Printf(PRINT_ALL, "writing %d\n", cmd->picCount + 1);
 		qglReadPixels(0, 0, cmd->width, cmd->height, glMode, GL_UNSIGNED_BYTE, fetchBuffer + 18);
@@ -1004,4 +1011,12 @@ const void *RB_TakeVideoFrameCmd (const void *data, shotData_t *shotData)
 	//shotData->shot.take = qfalse;
 
 	return (const void *)(cmd + 1);
+}
+
+void RE_FlushVideoPipe (void)
+{
+	if (ri.CL_WritePipeVideoFrame) {
+		R_PBO_Flush(ri.CL_WritePipeVideoFrame);
+	}
+	R_PBO_Shutdown();
 }
