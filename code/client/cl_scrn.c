@@ -629,9 +629,18 @@ text to the screen.
 */
 void SCR_UpdateScreen( void ) {
 	static int	recursive;
+	static int	lastLoadDraw;
 
 	if ( !scr_initialized ) {
 		return;				// not initialized yet
+	}
+
+	if ( clc.state < CA_ACTIVE && Cvar_VariableIntegerValue( "cl_demoFastLoad" ) ) {
+		int now = Sys_Milliseconds();
+		if ( now - lastLoadDraw < 50 ) {
+			return;
+		}
+		lastLoadDraw = now;
 	}
 
 	if ( ++recursive > 2 ) {

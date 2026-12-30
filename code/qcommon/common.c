@@ -644,6 +644,21 @@ void Com_StartupVariable( const char *match ) {
 }
 
 
+static qboolean Com_HasDemoStartupCommand( void ) {
+	int i;
+
+	for ( i = 0; i < com_numConsoleLines; i++ ) {
+		const char *line = com_consoleLines[i];
+		if ( !line || !line[0] ) {
+			continue;
+		}
+		if ( !Q_stricmpn( line, "demo ", 5 ) || !Q_stricmpn( line, "streamdemo ", 11 ) ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
 /*
 =================
 Com_AddStartupCommands
@@ -3199,7 +3214,9 @@ void Com_Init( char *commandLine ) {
 	// start in full screen ui mode
 	Cvar_Set("r_uiFullScreen", "1");
 
-	CL_StartHunkUsers( qfalse );
+	if ( !( Cvar_Get( "cl_demoFastLoad", "1", CVAR_ARCHIVE )->integer && Com_HasDemoStartupCommand() ) ) {
+		CL_StartHunkUsers( qfalse );
+	}
 
 	// make sure single player is off by default
 	Cvar_Set("ui_singlePlayerActive", "0");

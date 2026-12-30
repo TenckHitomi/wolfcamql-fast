@@ -3747,7 +3747,7 @@ static void FS_Startup( const char *gameName )
 		i++;
 	}
 
-	if (fs_searchWorkshops->integer == 2) {
+	if (fs_searchWorkshops->integer) {
 		// like a mod, can ovewrite previous files
 		FS_AddWorkshopsToSearchPath();
 	}

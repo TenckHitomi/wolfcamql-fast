@@ -103,6 +103,8 @@ typedef struct fallbackFonts_s {
 } fallbackFonts_t;
 
 static fallbackFonts_t *fallbackFonts = NULL;
+static qboolean fallbackFontsInitialized = qfalse;
+static void R_EnsureFallbackFonts(void);
 
 #endif
 
@@ -1120,6 +1122,7 @@ qboolean RE_GetGlyphInfo (fontInfo_t *fontInfo, int charValue, glyphInfo_t *glyp
 	//FIXME multiple glyphs per image
 
 	if (realFont->bitmapFont) {
+		R_EnsureFallbackFonts();
 		if (fallbackFonts) {
 			face = fallbackFonts->face;
 		} else {
@@ -1137,6 +1140,8 @@ qboolean RE_GetGlyphInfo (fontInfo_t *fontInfo, int charValue, glyphInfo_t *glyp
 	if (FT_Get_Char_Index(face, charValue) == 0) {
 		fallbackFonts_t *fb;
 		qboolean gotFallback = qfalse;
+
+		R_EnsureFallbackFonts();
 
 		if (r_debugFonts->integer >= 2) {
 			ri.Printf(PRINT_ALL, "^5checking fallback fonts for %d 0x%x\n", charValue, charValue);
@@ -1390,35 +1395,22 @@ static void addFontFallback (const char *fileName)
 	}
 }
 
-void R_InitFreeType (void) {
+static void R_EnsureFallbackFonts (void)
+{
 #ifdef BUILD_FREETYPE
 	int i;
 	const char *fontName;
 
-	if (FT_Init_FreeType( &ftLibrary )) {
-		ri.Printf(PRINT_ALL, "^1R_InitFreeType: Unable to initialize FreeType.\n");
+	if (fallbackFontsInitialized || !ftLibrary) {
 		return;
 	}
-
-	/////////////////////////////////////////
-
-	// add fallback fonts
-	//
-	// for ql Windows also add :
-	//
-	//    'Lucida Sans Unicode'  l_10646.ttf
-	//    'Segoe UI'  segoeui.ttf
-	//    'Arial Unicode MS'  arialuni.ttf
-	//
+	fallbackFontsInitialized = qtrue;
 
 	if (r_defaultQlFontFallbacks->integer) {
-		ri.Printf(PRINT_ALL, "^5trying default ql font fallbacks\n");
-
 		addFontFallback(DEFAULT_SANS_FONT);
 		addFontFallback("fonts/droidsansfallbackfull.ttf");
 	}
 
-	// cvar fallbacks
 	i = 0;
 	while (1) {
 		const char *cvarName;
@@ -1427,24 +1419,15 @@ void R_InitFreeType (void) {
 
 		i++;
 		cvarName = va("r_fallbackFont%d", i);
-
-		//FIXME archive?
 		cvar = ri.Cvar_Get(cvarName, "", CVAR_TEMP);
 		fileName = cvar->string;
 		if (fileName == NULL  ||  fileName[0] == '\0') {
-			// all done
 			break;
 		}
-
-		ri.Printf(PRINT_ALL, "R_InitFreeType:  trying to load fallback font %d : %s\n", i, fileName);
-
-
 		addFontFallback(fileName);
 	}
 
 	if (r_defaultMSFontFallbacks->integer) {
-		ri.Printf(PRINT_ALL, "^5trying default MS font fallbacks\n");
-
 		fontName = "fonts/l_10646.ttf";
 		if (ri.FS_FileExists(fontName)) {
 			addFontFallback(fontName);
@@ -1460,22 +1443,28 @@ void R_InitFreeType (void) {
 	}
 
 	if (r_defaultSystemFontFallbacks->integer) {
-		ri.Printf(PRINT_ALL, "^5trying default system font fallbacks\n");
-
 #ifdef _WIN32
 		addFontFallback("C:\\Windows\\Fonts\\l_10646.ttf");
 		addFontFallback("C:\\Windows\\Fonts\\segoeui.ttf");
 		addFontFallback("C:\\Windows\\Fonts\\arialuni.ttf");
 #endif
-
-#endif
 	}
 
 	if (r_defaultUnifontFallbacks->integer) {
-		ri.Printf(PRINT_ALL, "^5trying Unifont fallbacks\n");
 		addFontFallback("wcfonts/unifont_csur-8.0.01.ttf");
 		addFontFallback("wcfonts/unifont_upper_csur-8.0.01.ttf");
 	}
+#endif
+}
+
+void R_InitFreeType (void) {
+#ifdef BUILD_FREETYPE
+	if (FT_Init_FreeType( &ftLibrary )) {
+		ri.Printf(PRINT_ALL, "^1R_InitFreeType: Unable to initialize FreeType.\n");
+		return;
+	}
+	fallbackFontsInitialized = qfalse;
+#endif
 
 	ri.Printf(PRINT_ALL, "^5R_InitFreeType completed\n");
 	registeredFontCount = 0;
@@ -1525,6 +1514,7 @@ void R_DoneFreeType (void)
 		free(fborig);
 	}
 	fallbackFonts = NULL;
+	fallbackFontsInitialized = qfalse;
 
 	if (ftLibrary) {
 		FT_Done_FreeType( ftLibrary );

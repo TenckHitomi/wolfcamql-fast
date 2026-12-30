@@ -5435,6 +5435,25 @@ static void CL_CheckWorkshopDownload (void)
 				homeDataPath = Sys_DefaultHomeDataPath();
 			}
 
+			// check Steam's installed workshop directory before spawning steamcmd
+			{
+				const char *qlPath = Cvar_VariableString("fs_quakelivedir");
+				char steamWorkshopPath[MAX_OSPATH];
+
+				if (!*qlPath) {
+					qlPath = Sys_QuakeLiveDir();
+				}
+				Com_sprintf(steamWorkshopPath, sizeof(steamWorkshopPath), "%s%c..%c..%c..%cworkshop%ccontent%c%d%c%s",
+					qlPath, PATH_SEP, PATH_SEP, PATH_SEP, PATH_SEP, PATH_SEP, PATH_SEP,
+					QUAKELIVE_STEAM_APP_ID, PATH_SEP, clc.currentWorkshop);
+				if (Sys_FileExists(steamWorkshopPath) && Sys_FileIsDirectory(steamWorkshopPath)) {
+					Com_Printf("^6workshop %s found in Steam library\n", clc.currentWorkshop);
+					clc.currentWorkshop[0] = '\0';
+					downloadDir[0] = '\0';
+					goto keepChecking;
+				}
+			}
+
 			//FIXME not here
 			// make sure wolfcam workshop folder exists
 			Com_sprintf(checkPath, sizeof(checkPath), "%s%cworkshop", homeDataPath, PATH_SEP);
@@ -5618,6 +5637,10 @@ void CL_Frame ( int msec, double fmsec ) {
 		}
 	}
 #endif
+
+	if ( !cls.rendererStarted && clc.state == CA_DISCONNECTED && !com_dedicated->integer ) {
+		CL_StartHunkUsers( qfalse );
+	}
 
 	if ( cls.cddialog ) {
 		// bring up the cd error dialog if needed
