@@ -250,6 +250,8 @@ void CL_PipeClose(void)
 	char muxCmd[2048];
 	qboolean encodeOk = qfalse;
 	qboolean muxOk = qfalse;
+	unsigned long encodeExit = 0;
+	unsigned long muxExit = 0;
 
 	if (!pipeState.active) {
 		return;
@@ -271,15 +273,18 @@ void CL_PipeClose(void)
 	if (pipeState.procHandle) {
 		DWORD exitCode = 1;
 		WaitForSingleObject(pipeState.procHandle, INFINITE);
-		if (GetExitCodeProcess(pipeState.procHandle, &exitCode) && exitCode == 0) {
-			encodeOk = qtrue;
+		if (GetExitCodeProcess(pipeState.procHandle, &exitCode)) {
+			encodeExit = (unsigned long)exitCode;
+			encodeOk = (exitCode == 0);
 		}
 		CloseHandle(pipeState.procHandle);
 		pipeState.procHandle = NULL;
 	}
 #else
 	if (pipeState.pipeFile) {
-		encodeOk = (pclose(pipeState.pipeFile) == 0);
+		int rc = pclose(pipeState.pipeFile);
+		encodeExit = (unsigned long)rc;
+		encodeOk = (rc == 0);
 		pipeState.pipeFile = NULL;
 	}
 #endif
@@ -290,23 +295,45 @@ void CL_PipeClose(void)
 			pipeState.ffmpegExe, pipeState.videoTmp, pipeState.wavTmp, pipeState.finalMp4);
 #ifdef _WIN32
 		{
+			SECURITY_ATTRIBUTES sa;
+			HANDLE logHandle;
 			STARTUPINFOA si;
 			PROCESS_INFORMATION pi;
+
+			sa.nLength = sizeof(sa);
+			sa.lpSecurityDescriptor = NULL;
+			sa.bInheritHandle = TRUE;
+			logHandle = CreateFileA(pipeState.logPath, FILE_APPEND_DATA, FILE_SHARE_READ, &sa,
+				OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+
 			ZeroMemory(&si, sizeof(si));
 			si.cb = sizeof(si);
+			if (logHandle != INVALID_HANDLE_VALUE) {
+				si.dwFlags = STARTF_USESTDHANDLES;
+				si.hStdOutput = logHandle;
+				si.hStdError = logHandle;
+			}
 			ZeroMemory(&pi, sizeof(pi));
-			if (CreateProcessA(NULL, muxCmd, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
+			if (CreateProcessA(NULL, muxCmd, NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
 				DWORD exitCode = 1;
 				WaitForSingleObject(pi.hProcess, INFINITE);
-				if (GetExitCodeProcess(pi.hProcess, &exitCode) && exitCode == 0) {
-					muxOk = qtrue;
+				if (GetExitCodeProcess(pi.hProcess, &exitCode)) {
+					muxExit = (unsigned long)exitCode;
+					muxOk = (exitCode == 0);
 				}
 				CloseHandle(pi.hProcess);
 				CloseHandle(pi.hThread);
 			}
+			if (logHandle != INVALID_HANDLE_VALUE) {
+				CloseHandle(logHandle);
+			}
 		}
 #else
-		muxOk = (system(muxCmd) == 0);
+		{
+			int rc = system(muxCmd);
+			muxExit = (unsigned long)rc;
+			muxOk = (rc == 0);
+		}
 #endif
 	}
 
@@ -315,7 +342,7 @@ void CL_PipeClose(void)
 		remove(pipeState.wavTmp);
 		remove(pipeState.logPath);
 	} else {
-		Com_Printf("^1CL_PipeClose: encode/mux failed (see %s)\n", pipeState.logPath);
+		Com_Printf("^1CL_PipeClose: failed (encode=%lu mux=%lu, see %s)\n", encodeExit, muxExit, pipeState.logPath);
 	}
 }
 

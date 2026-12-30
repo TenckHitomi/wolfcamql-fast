@@ -871,12 +871,7 @@ static int GLimp_SetMode(int mode, qboolean fullscreen, qboolean noborder, qbool
 			continue;
 		}
 
-		if( ri.Cvar_VariableIntegerValue( "r_headless" ) )
-	{
-		fullscreen = qfalse;
-	}
-
-	if( fullscreen )
+		if( fullscreen )
 		{
 			SDL_DisplayMode desiredMode;
 
